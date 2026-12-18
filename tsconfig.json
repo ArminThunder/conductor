@@ -1,0 +1,16 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/domain" },
+    { "path": "packages/application" },
+    { "path": "packages/contracts" },
+    { "path": "packages/ai-engine" },
+    { "path": "packages/gamification" },
+    { "path": "packages/ui-kit" },
+    { "path": "packages/testing" },
+    { "path": "apps/cloud-api" },
+    { "path": "apps/cloud-web" },
+    { "path": "apps/local-agent" },
+    { "path": "apps/local-web" }
+  ]
+}

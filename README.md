@@ -9,8 +9,8 @@ strict quality gates keep the core auditable.
 
 Conductor ships as two products sharing one codebase and one contract:
 
-| Product | What it is |
-| --- | --- |
+| Product             | What it is                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Conductor Cloud** | The online core: accounts, projects, phases, claims, gamification, AI engine, key pool and realtime events. Runs on Cloudflare Workers or plain Node.js without changes outside the adapter layer. |
 | **Conductor Local** | One executable that opens a terminal session and a local web UI on `127.0.0.1`. It pulls claimable phases from the cloud, runs agents inside WSL2 (Ubuntu or Arch) VMs, and streams progress back. |
 
