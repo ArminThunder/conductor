@@ -1,0 +1,50 @@
+{
+  "name": "conductor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Conductor — gamified agent project manager (Cloud + Local)",
+  "license": "MIT",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
+    "lock:verify": "bash scripts/lock.sh verify",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm deps:check && pnpm build",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@eslint/js": "9.39.5",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "3.2.7",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-import-resolver-alias": "^1.1.2",
+    "eslint-import-resolver-node": "^0.4.0",
+    "eslint-plugin-boundaries": "7.4.5",
+    "globals": "^16.5.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "3.10.3",
+    "turbo": "2.11.17",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "3.2.7"
+  }
+}

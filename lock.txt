@@ -1,0 +1,23 @@
+# Conductor phase lock. Edit ONLY through scripts/lock.sh. Do not hand-edit.
+# STATUS: FREE | IN_PROGRESS | BLOCKED | DONE
+# PHASE | ISSUE | STATUS | AGENT_MODEL | CLAIMED_AT_UTC | UPDATED_AT_UTC | BRANCH
+P0 | #1 | IN_PROGRESS | DeepSeek V4.1 Flash 1214 Free | 2026-12-18T10:11:51Z | 2026-12-18T10:11:51Z | phase/P0-bootstrap
+P1 | #2 | FREE | - | - | - | -
+P2 | #3 | FREE | - | - | - | -
+P3 | #4 | FREE | - | - | - | -
+P4 | #5 | FREE | - | - | - | -
+P5 | #6 | FREE | - | - | - | -
+P6 | #7 | FREE | - | - | - | -
+P7 | #8 | FREE | - | - | - | -
+P8 | #9 | FREE | - | - | - | -
+P9 | #10 | FREE | - | - | - | -
+
+
+
+
+
+
+
+
+
+

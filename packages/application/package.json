@@ -1,0 +1,16 @@
+{
+  "name": "@conductor/application",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -b tsconfig.json --pretty false"
+  },
+  "dependencies": {
+    "@conductor/domain": "workspace:*"
+  }
+}
