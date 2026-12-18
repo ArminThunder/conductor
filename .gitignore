@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.wrangler/
+
+# Test artifacts
+playwright-report/
+test-results/
+blob-report/
+.nyc_output/
+
+# Local state and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.agent-model
+.phase-issues
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+*.db
+
+# Agent and editor scratch
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+*.log
+tmp/
