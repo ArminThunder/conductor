@@ -31,7 +31,7 @@ committing with your model identity, and closing the phase.
 - **Clean code:** functions around 25 lines or less, files around 250 lines or less, named
   constants, early returns, immutable data by default, no dead or commented-out code.
 - **Quality gates before closing any phase:**
-  `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm deps:check && pnpm build`.
+  `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm test:scripts && pnpm deps:check && pnpm build`.
 - **Security:** never commit secrets or real API keys. Gemini keys are encrypted at rest with
   AES-GCM via Web Crypto. Validate every endpoint with Zod. Respect CSRF, rate limits and least
   privilege. Every claim, approval, gift and key usage is audited.
@@ -43,7 +43,8 @@ committing with your model identity, and closing the phase.
   `user.name` to that name and `user.email` to `<model-slug>@agents.conductor.local`.
 - Never commit with a human's identity. Never rewrite pushed history. Never push directly to `main`
   after P0; open a PR from your `phase/<phase>-<slug>` branch.
-- Conventional Commits, small atomic commits, reference the issue (`Refs #N` or `Closes #N`).
+- Conventional Commits, small atomic commits, reference the issue with `Refs #N` (do not use
+  auto-closing keywords like `Closes #N`; issues close in the documented completion order).
 
 ## Phase workflow cheat sheet
 
@@ -52,8 +53,11 @@ committing with your model identity, and closing the phase.
 3. `scripts/lock.sh claim <PHASE>` — never edit `lock.txt` by hand.
 4. Work one subphase at a time: failing test → implementation → passing gates → tick the issue box
    → `scripts/lock.sh heartbeat <PHASE>` → commit and push.
-5. Finish with a PR, green CI, rebase-merge, `scripts/lock.sh done <PHASE>`, close the issue with a
-   summary and PR/merge link, swap the label to `status:done`, and run `scripts/lock.sh verify`.
+5. Finish with a PR whose body uses `Refs #<N>`, green CI, and a merge commit (`gh pr merge --merge`;
+   squash and rebase-merge are not allowed). After merge, tick every checkbox on the phase issue and
+   close it with a summary and merged PR/merge-commit link; then run `scripts/lock.sh done <PHASE>`
+   (it validates the closed, ticked issue, syncs `status:done`, and pushes the DONE row) and
+   `scripts/lock.sh verify`.
 
 ## Map
 

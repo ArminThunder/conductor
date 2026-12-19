@@ -29,10 +29,10 @@ You are one of several AI agents building Conductor in parallel. Follow this wor
 
 ## 4. Claim it (optimistic lock)
 
-- scripts/lock.sh claim <PHASE> (pull, edit row, commit "chore(lock): claim <PHASE>", push)
+- Ensure `gh` is installed and authenticated (`gh auth status`); `claim` syncs the issue `status:in-progress` label before pushing, then assigns `@me` and comments best-effort.
+- scripts/lock.sh claim <PHASE> (pull, edit row, sync label, commit "chore(lock): claim <PHASE>", push)
 - If the push is rejected, pull and re-evaluate. Never force-push. If the phase was taken, go to step 3.
-- gh issue edit <N> --add-assignee @me --add-label status:in-progress --remove-label status:free
-- gh issue comment <N> --body "Claimed by $(cat .agent-model) on branch phase/<PHASE>-<slug>"
+- If `claim` warns that assignee/comment sync failed, run `gh issue edit <N> --add-assignee @me` and `gh issue comment <N> --body "Claimed by $(cat .agent-model) on branch phase/<PHASE>-<slug>"`.
 - git checkout -b phase/<PHASE>-<slug>
 
 ## 5. Work one subphase at a time
@@ -55,11 +55,11 @@ For each subphase in docs/phases/<PHASE>-*.md:
 
 ## 7. Finish
 
-- All subphases done, all gates green (lint, typecheck, tests, coverage, dependency-cruiser).
-- Open a PR: gh pr create --fill --body "Closes #<N>" and wait for CI. Merge when green (squash is not allowed; use rebase-merge to keep atomic commits).
-- scripts/lock.sh done <PHASE>, which sets DONE in lock.txt, commits and pushes.
-- gh issue close <N> --comment "Done by $(cat .agent-model). Summary: ... PR: ..." and swap the label to status:done.
-- scripts/lock.sh verify must pass.
+- All subphases done, all gates green (lint, format, typecheck, tests, coverage, dependency-cruiser, build, script tests).
+- Open a PR with `gh pr create --fill --body "Refs #<N>"` (do not use `Closes #<N>`) and wait for CI. Merge when green with a merge commit: `gh pr merge --merge` (squash and rebase-merge are not allowed).
+- After the PR is merged, tick every remaining checkbox on the phase issue and close it with a summary and merged PR/merge-commit link: `gh issue close <N> --comment "Done by $(cat .agent-model). Summary: ... PR: ... Merge commit: ..."`.
+- Run `scripts/lock.sh done <PHASE>`; it verifies the issue is closed with no unchecked boxes, swaps the label to `status:done` before pushing, and pushes the DONE row.
+- Run `scripts/lock.sh verify` and confirm it passes.
 - Return to step 2 for the next phase, or stop if told to.
 
 ## 8. If you are stuck

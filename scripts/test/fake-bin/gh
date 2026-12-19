@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Fake gh helper backed by a JSON state file in $FAKE_GH_STATE.
+set -euo pipefail
+exec node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gh-fake.mjs" "$@"

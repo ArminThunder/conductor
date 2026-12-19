@@ -54,10 +54,13 @@ depends_on: [P1]
    `chore(lock): claim <PHASE>` and pushes to `main`. If the push is rejected, the script
    re-fetches, re-validates and retries (never force-pushes). If another agent took the phase,
    the claim fails and the agent returns to phase selection.
-3. **GitHub sync after claim.** `lock.sh claim` performs a best-effort GitHub sync when `gh` is
-   available: assigns the issue, swaps `status:free` → `status:in-progress` and comments with the
-   agent model and branch. Failures are warnings; the agent can repeat the manual `gh issue`
-   commands from the skill. The claiming agent then creates and switches to its phase branch.
+3. **GitHub sync on state changes.** Before pushing a lock commit that changes a row's status,
+   `lock.sh` strictly updates the issue's status label (`claim` → `status:in-progress`, `block` →
+   `status:blocked`, `release` → `status:free`, `done` → `status:done`) so CI never sees a pushed
+   row that disagrees with GitHub. For `claim`, the issue is also assigned and a claim comment is
+   added best-effort after the push (the manual `gh` commands remain the fallback if that warning
+   appears). `CONDUCTOR_NO_GH=1` skips GitHub sync for offline script tests only. The claiming agent
+   then creates and switches to its phase branch.
 4. **Heartbeats.** The claiming agent runs `scripts/lock.sh heartbeat <PHASE>` at least once per
    subphase (and ideally every 10–20 minutes) to record fresh `UPDATED_AT_UTC`. Heartbeat commits
    only touch `lock.txt` and are pushed to `main` through the same optimistic worktree flow.
@@ -68,17 +71,22 @@ depends_on: [P1]
    `release`, or `done` its row. `release --stale` is the sole exception.
 6. **Stale claims.** A claim whose `UPDATED_AT_UTC` is older than 6 hours (override with
    `CONDUCTOR_STALE_HOURS`) is stale. Another agent may run
-   `scripts/lock.sh release <PHASE> --stale`, which resets the row to `FREE` with a comment
-   explaining the takeover, after which the phase can be claimed normally. `--stale` refuses
-   fresh claims and refuses non-`IN_PROGRESS` rows.
+   `scripts/lock.sh release <PHASE> --stale`, which resets the row to `FREE`, syncs the
+   `status:free` label before pushing, and comments explaining the takeover best-effort after the
+   push, after which the phase can be claimed normally. `--stale` refuses fresh claims and refuses
+   non-`IN_PROGRESS` rows.
 7. **Blocking.** `scripts/lock.sh block <PHASE> "<reason>"` marks the row `BLOCKED`, commits the
-   reason in the lock commit, swaps the issue label to `status:blocked` and comments the reason
-   (best effort). The agent then picks another eligible phase or stops. A blocked phase cannot
-   heartbeat; the owner may release it or mark it done once unblocked and completed.
-8. **Completion.** After the PR is merged, the claiming agent sets the row to `DONE`
-   (`scripts/lock.sh done <PHASE>`), ticks all checkboxes on the issue, closes the issue with a
-   summary and merged PR/merge-commit link, swaps the label to `status:done`, and runs
-   `scripts/lock.sh verify`. CI runs `verify` on every push and pull request.
+   reason in the lock commit, sets the issue label to `status:blocked` before pushing, and comments
+   the reason best-effort after the push. The agent then picks another eligible phase or stops. A
+   blocked phase cannot heartbeat; the owner may release it or mark it done once unblocked and
+   completed.
+8. **Completion order.** Merge the phase PR with a merge commit (`gh pr merge --merge`; squash and
+   rebase-merge are not allowed). Then tick every checkbox on the phase issue and close it with a
+   comment containing a summary and the merged PR/merge-commit link. Next run
+   `scripts/lock.sh done <PHASE>`: the script refuses to proceed unless the issue is `CLOSED` with
+   zero unchecked `- [ ]` items, swaps the label to `status:done` before pushing, and then commits
+   and pushes the `DONE` row. Finally run `scripts/lock.sh verify`. CI runs `verify` on every push
+   and pull request; following this order keeps `main` green after every lock commit.
 
 ## Commands
 
@@ -96,14 +104,14 @@ scripts/lock.sh verify
 
 Environment variables:
 
-| Variable                      | Default                      | Purpose                                    |
-| ----------------------------- | ---------------------------- | ------------------------------------------ |
-| `CONDUCTOR_AGENT_MODEL`       | first line of `.agent-model` | Agent identity used for claims/ownership   |
-| `CONDUCTOR_MAIN_BRANCH`       | `main`                       | Branch that holds `lock.txt`               |
-| `CONDUCTOR_REMOTE`            | `origin`                     | Git remote pushed to                       |
-| `CONDUCTOR_STALE_HOURS`       | `6`                          | Stale threshold in hours                   |
-| `CONDUCTOR_LOCK_MAX_ATTEMPTS` | `6`                          | Optimistic retry attempts                  |
-| `CONDUCTOR_NO_GH=1`           | unset                        | Skip best-effort GitHub label/comment sync |
+| Variable                      | Default                      | Purpose                                      |
+| ----------------------------- | ---------------------------- | -------------------------------------------- |
+| `CONDUCTOR_AGENT_MODEL`       | first line of `.agent-model` | Agent identity used for claims/ownership     |
+| `CONDUCTOR_MAIN_BRANCH`       | `main`                       | Branch that holds `lock.txt`                 |
+| `CONDUCTOR_REMOTE`            | `origin`                     | Git remote pushed to                         |
+| `CONDUCTOR_STALE_HOURS`       | `6`                          | Stale threshold in hours                     |
+| `CONDUCTOR_LOCK_MAX_ATTEMPTS` | `6`                          | Optimistic retry attempts                    |
+| `CONDUCTOR_NO_GH=1`           | unset                        | Skip GitHub sync (offline script tests only) |
 
 `scripts/setup-git-identity.sh ["Exact Model Name"]` stores the model name in `.agent-model`
 (gitignored) and configures repo-local `user.name` / `user.email`
@@ -129,6 +137,10 @@ column of `lock.txt` through `sync-issues`.
 The CI `lock-verify` job runs this check with `issues: read` permission. If a mismatch is found,
 fix the lock row using the matching `scripts/lock.sh` command (or the issue via `gh`) rather than
 hand-editing `lock.txt`.
+
+Script regression tests live in `scripts/test/run.sh` (run with `pnpm test:scripts`) and use a
+throw-away bare remote plus a fake `gh` to cover the lock lifecycle, pre-push label sync, completion
+gating and verification failures.
 
 ## Issue template
 
