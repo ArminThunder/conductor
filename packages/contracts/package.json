@@ -8,10 +8,17 @@
   },
   "types": "./src/index.ts",
   "scripts": {
-    "build": "tsc -b tsconfig.json --pretty false"
+    "build": "tsc -b tsconfig.json --pretty false",
+    "test": "vitest run --root ../.. packages/contracts/test",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:check": "tsx scripts/generate-openapi.ts --check"
   },
   "dependencies": {
     "@conductor/application": "workspace:*",
-    "@conductor/domain": "workspace:*"
+    "@conductor/domain": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
   }
 }

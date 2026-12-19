@@ -10,5 +10,7 @@
   "scripts": {
     "build": "tsc -b tsconfig.json --pretty false"
   },
-  "dependencies": {}
+  "devDependencies": {
+    "fast-check": "^5.0.1"
+  }
 }

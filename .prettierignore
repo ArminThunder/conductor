@@ -9,3 +9,4 @@ pnpm-lock.yaml
 .agent-model
 .phase-issues
 lock.txt
+packages/contracts/openapi.json
