@@ -101,6 +101,7 @@ expect_fail "claim P0 again refused" env CONDUCTOR_NO_GH=1 CONDUCTOR_AGENT_MODEL
 
 # --- ownership & lifecycle on P0 ---
 expect_fail "heartbeat by non-owner refused" env CONDUCTOR_NO_GH=1 CONDUCTOR_AGENT_MODEL="Agent Beta" bash scripts/lock.sh heartbeat P0
+sleep 1 # timestamps have one-second resolution; ensure a heartbeat changes the row
 expect_ok "heartbeat by owner succeeds" env CONDUCTOR_NO_GH=1 CONDUCTOR_AGENT_MODEL="Agent Alpha" bash scripts/lock.sh heartbeat P0
 expect_fail "done by non-owner refused" env CONDUCTOR_NO_GH=1 CONDUCTOR_AGENT_MODEL="Agent Beta" bash scripts/lock.sh done P0
 expect_fail "block without reason refused" env CONDUCTOR_NO_GH=1 CONDUCTOR_AGENT_MODEL="Agent Alpha" bash scripts/lock.sh block P0
