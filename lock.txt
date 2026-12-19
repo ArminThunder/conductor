@@ -2,7 +2,7 @@
 # STATUS: FREE | IN_PROGRESS | BLOCKED | DONE
 # PHASE | ISSUE | STATUS | AGENT_MODEL | CLAIMED_AT_UTC | UPDATED_AT_UTC | BRANCH
 P0 | #1 | DONE | DeepSeek V4.1 Flash 1214 Free | 2026-12-18T10:11:51Z | 2026-12-18T10:40:15Z | phase/P0-bootstrap
-P1 | #2 | FREE | - | - | - | -
+P1 | #2 | IN_PROGRESS | DeepSeek V4.1 Flash 1214 Free | 2026-12-19T05:13:06Z | 2026-12-19T05:13:06Z | phase/P1-domain-core
 P2 | #3 | FREE | - | - | - | -
 P3 | #4 | FREE | - | - | - | -
 P4 | #5 | FREE | - | - | - | -
