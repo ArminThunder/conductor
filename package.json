@@ -20,10 +20,11 @@
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:scripts": "bash scripts/test/run.sh",
     "test:watch": "vitest",
     "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
     "lock:verify": "bash scripts/lock.sh verify",
-    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm deps:check && pnpm build",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm test:scripts && pnpm deps:check && pnpm build",
     "prepare": "husky"
   },
   "devDependencies": {

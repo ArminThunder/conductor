@@ -11,7 +11,7 @@
 #   heartbeat <PHASE>             Touch UPDATED_AT_UTC for your active claim
 #   block <PHASE> <reason>        Mark your active claim BLOCKED with a reason
 #   release <PHASE> [--stale]     Release your claim (or a stale claim >6h old)
-#   done <PHASE>                  Mark your claim DONE
+#   done <PHASE>                  Mark your claim DONE (issue must be closed and ticked)
 #   set-issue <PHASE> <ISSUE>     Set the ISSUE column in the local lock.txt
 #   sync-issues [--from-file F | --from-gh]
 #                                 Sync ISSUE columns from .phase-issues or gh
@@ -24,7 +24,7 @@
 #   CONDUCTOR_REMOTE        Git remote (default: origin)
 #   CONDUCTOR_STALE_HOURS   Stale claim threshold in hours (default: 6)
 #   CONDUCTOR_LOCK_MAX_ATTEMPTS  Push retry attempts (default: 6)
-#   CONDUCTOR_NO_GH=1       Skip best-effort GitHub label/comment sync
+#   CONDUCTOR_NO_GH=1       Skip GitHub sync hooks (offline script tests only)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,7 +43,7 @@ die() {
 }
 
 usage() {
-  sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 now_utc() {
@@ -169,8 +169,8 @@ if (matches !== 1) {
   console.error(`Expected exactly one lock row for ${phase} in ${file}, found ${matches}`);
   process.exit(1);
 }
-const finalText = output.join(eol);
-fs.writeFileSync(file, finalText.endsWith(eol) ? finalText : `${finalText}${eol}`, 'utf8');
+while (output.length > 0 && output[output.length - 1] === '') output.pop();
+fs.writeFileSync(file, `${output.join(eol)}${eol}`, 'utf8');
 NODE
 }
 
@@ -201,6 +201,7 @@ if (matches !== 1) {
   console.error(`Expected exactly one lock row for ${phase} in ${file}, found ${matches}`);
   process.exit(1);
 }
+while (output.length > 0 && output[output.length - 1] === '') output.pop();
 fs.writeFileSync(file, `${output.join('\n')}\n`, 'utf8');
 NODE
 }
@@ -213,6 +214,90 @@ gh_try() {
     echo "lock.sh: warning: gh $1 $2 failed (ignored): $out" >&2
   fi
   return 0
+}
+
+require_gh() {
+  command -v gh >/dev/null 2>&1 || die "gh CLI not found; GitHub sync is required before pushing lock state changes (set CONDUCTOR_NO_GH=1 only for offline script tests)."
+}
+
+sync_status_label() {
+  local issue_num="$1" target="$2"
+  require_gh
+  local label remove=()
+  for label in status:free status:in-progress status:blocked status:done; do
+    [[ "$label" == "$target" ]] || remove+=("$label")
+  done
+  local remove_csv
+  remove_csv="$(IFS=,; echo "${remove[*]}")"
+  local out
+  if ! out="$(gh issue edit "$issue_num" --add-label "$target" --remove-label "$remove_csv" 2>&1)"; then
+    die "could not set $target on issue #$issue_num: $out"
+  fi
+}
+
+hook_claim() {
+  sync_status_label "${2#\#}" "status:in-progress"
+}
+
+hook_block() {
+  sync_status_label "${2#\#}" "status:blocked"
+}
+
+hook_release() {
+  sync_status_label "${2#\#}" "status:free"
+}
+
+hook_done() {
+  local phase="$1" issue="$2"
+  local num="${issue#\#}"
+  require_gh
+  local issues_file err_file
+  issues_file="$(mktemp "${TMPDIR:-/tmp}/conductor-done.XXXXXX")"
+  err_file="$(mktemp "${TMPDIR:-/tmp}/conductor-done-err.XXXXXX")"
+  if ! gh issue list --label phase --state all --limit 200 --json number,state,body,labels >"$issues_file" 2>"$err_file"; then
+    local out
+    out="$(cat "$err_file")"
+    rm -f "$issues_file" "$err_file"
+    die "could not read phase issues from GitHub: $out"
+  fi
+  rm -f "$err_file"
+  local status=0
+  node - "$issues_file" "$num" "$phase" <<'NODE' || status=$?
+const fs = require('fs');
+const [issuesFile, issueNumber, phase] = process.argv.slice(2);
+let issues;
+try {
+  issues = JSON.parse(fs.readFileSync(issuesFile, 'utf8'));
+} catch (error) {
+  console.error(`lock.sh: could not parse GitHub phase issues: ${error.message}`);
+  process.exit(1);
+}
+if (!Array.isArray(issues)) {
+  console.error('lock.sh: GitHub phase issue list is not an array.');
+  process.exit(1);
+}
+const issue = issues.find((item) => Number(item.number) === Number(issueNumber));
+if (!issue) {
+  console.error(`lock.sh: issue #${issueNumber} for ${phase} was not found among phase issues.`);
+  process.exit(1);
+}
+if (issue.state !== 'CLOSED') {
+  console.error(
+    `lock.sh: issue #${issueNumber} for ${phase} is ${issue.state}; tick all boxes and close it with a completion summary before marking ${phase} DONE.`,
+  );
+  process.exit(1);
+}
+const unchecked = (issue.body || '').split('\n').filter((line) => /^\s*- \[ \]/.test(line));
+if (unchecked.length > 0) {
+  console.error(
+    `lock.sh: issue #${issueNumber} for ${phase} has ${unchecked.length} unchecked checklist item(s), e.g. '${unchecked[0].trim()}'; tick all boxes before marking ${phase} DONE.`,
+  );
+  process.exit(1);
+}
+NODE
+  rm -f "$issues_file"
+  (( status == 0 )) || exit "$status"
+  sync_status_label "$num" "status:done"
 }
 
 cleanup_worktree() {
@@ -236,13 +321,15 @@ sync_local_main() {
   return 0
 }
 
-# run_lock_mutation <phase> <commit_subject> <commit_body> <mutator_function>
+# run_lock_mutation <phase> <commit_subject> <commit_body> <mutator_function> [pre_push_hook]
 # The mutator runs in a subshell against a temporary worktree of origin/main and
 # receives: <lock_file> <phase> <worktree_dir>. It must update the lock file.
+# The optional pre_push_hook runs (unless CONDUCTOR_NO_GH=1) after the lock
+# commit is created and before it is pushed, receiving: <phase> <issue> <worktree_dir>.
 # Sets LAST_ISSUE (e.g. #12) on success for best-effort GitHub sync.
 LAST_ISSUE=""
 run_lock_mutation() {
-  local phase="$1" subject="$2" body="$3" mutator="$4"
+  local phase="$1" subject="$2" body="$3" mutator="$4" pre_push="${5:-}"
   local attempt=0
   while (( attempt < MAX_ATTEMPTS )); do
     attempt=$((attempt + 1))
@@ -276,9 +363,17 @@ run_lock_mutation() {
       cleanup_worktree "$wt" "$parent"
       die "Failed to commit lock change. Is git user.name/email configured? Run scripts/setup-git-identity.sh."
     fi
+    local issue
+    issue="$(row_field "$wt/lock.txt" "$phase" 2)"
+    if [[ -n "$pre_push" && "${CONDUCTOR_NO_GH:-0}" != "1" ]]; then
+      if ! ( "$pre_push" "$phase" "$issue" "$wt" ); then
+        cleanup_worktree "$wt" "$parent"
+        exit 1
+      fi
+    fi
     local push_out=""
     if push_out="$(git -C "$wt" push "$REMOTE" "HEAD:refs/heads/$MAIN_BRANCH" 2>&1)"; then
-      LAST_ISSUE="$(row_field "$wt/lock.txt" "$phase" 2)"
+      LAST_ISSUE="$issue"
       cleanup_worktree "$wt" "$parent"
       sync_local_main || true
       return 0
@@ -508,10 +603,10 @@ cmd_claim() {
   slug="$(meta_field "$phase" slug)"
   [[ -n "$slug" ]] || die "Phase $phase has no slug in its frontmatter."
   CLAIM_BRANCH="phase/${phase}-${slug}"
-  run_lock_mutation "$phase" "chore(lock): claim $phase" "Agent: $CLAIM_MODEL\nBranch: $CLAIM_BRANCH" mutate_claim
+  run_lock_mutation "$phase" "chore(lock): claim $phase" "Agent: $CLAIM_MODEL\nBranch: $CLAIM_BRANCH" mutate_claim hook_claim
   local issue_num="${LAST_ISSUE#\#}"
   if [[ "$issue_num" =~ ^[0-9]+$ ]]; then
-    gh_try issue edit "$issue_num" --add-assignee @me --add-label status:in-progress --remove-label status:free
+    gh_try issue edit "$issue_num" --add-assignee @me
     gh_try issue comment "$issue_num" --body "Claimed by $CLAIM_MODEL on branch $CLAIM_BRANCH."
   fi
   echo "Claimed $phase for $CLAIM_MODEL on branch $CLAIM_BRANCH."
@@ -531,10 +626,9 @@ cmd_block() {
   validate_phase "$phase"
   [[ -n "${reason// /}" ]] || die "Usage: lock.sh block <PHASE> <reason> (a non-empty reason is required)."
   CLAIM_MODEL="$(current_model)"
-  run_lock_mutation "$phase" "chore(lock): block $phase" "Reason: $reason" mutate_block
+  run_lock_mutation "$phase" "chore(lock): block $phase" "Reason: $reason" mutate_block hook_block
   local issue_num="${LAST_ISSUE#\#}"
   if [[ "$issue_num" =~ ^[0-9]+$ ]]; then
-    gh_try issue edit "$issue_num" --add-label status:blocked --remove-label status:in-progress
     gh_try issue comment "$issue_num" --body "Blocked by $CLAIM_MODEL: $reason"
   fi
   echo "Blocked $phase: $reason"
@@ -554,13 +648,12 @@ cmd_release() {
   done
   CLAIM_MODEL="$(current_model)"
   if [[ "$RELEASE_STALE" == "1" ]]; then
-    run_lock_mutation "$phase" "chore(lock): release $phase (stale)" "Stale claim released by $CLAIM_MODEL." mutate_release
+    run_lock_mutation "$phase" "chore(lock): release $phase (stale)" "Stale claim released by $CLAIM_MODEL." mutate_release hook_release
   else
-    run_lock_mutation "$phase" "chore(lock): release $phase" "Released by $CLAIM_MODEL." mutate_release
+    run_lock_mutation "$phase" "chore(lock): release $phase" "Released by $CLAIM_MODEL." mutate_release hook_release
   fi
   local issue_num="${LAST_ISSUE#\#}"
   if [[ "$issue_num" =~ ^[0-9]+$ ]]; then
-    gh_try issue edit "$issue_num" --add-label status:free --remove-label status:in-progress,status:blocked,status:done
     if [[ "$RELEASE_STALE" == "1" ]]; then
       gh_try issue comment "$issue_num" --body "Stale claim released by $CLAIM_MODEL; the phase is FREE again."
     else
@@ -574,11 +667,7 @@ cmd_done() {
   local phase="${1:-}"
   validate_phase "$phase"
   CLAIM_MODEL="$(current_model)"
-  run_lock_mutation "$phase" "chore(lock): done $phase" "Completed by $CLAIM_MODEL." mutate_done
-  local issue_num="${LAST_ISSUE#\#}"
-  if [[ "$issue_num" =~ ^[0-9]+$ ]]; then
-    gh_try issue edit "$issue_num" --add-label status:done --remove-label status:free,status:in-progress,status:blocked
-  fi
+  run_lock_mutation "$phase" "chore(lock): done $phase" "Completed by $CLAIM_MODEL." mutate_done hook_done
   echo "Marked $phase DONE."
 }
 
@@ -614,6 +703,9 @@ const lines = lockText.split('\n');
 if (!lockText.includes('Conductor phase lock')) errors.push('lock.txt is missing its header comment.');
 if (!lockText.includes('# PHASE | ISSUE | STATUS | AGENT_MODEL | CLAIMED_AT_UTC | UPDATED_AT_UTC | BRANCH')) {
   errors.push('lock.txt is missing its column header comment.');
+}
+if (!lockText.endsWith('\n') || lockText.endsWith('\n\n')) {
+  errors.push('lock.txt must end with exactly one newline (no trailing blank lines).');
 }
 
 const VALID_STATUSES = ['FREE', 'IN_PROGRESS', 'BLOCKED', 'DONE'];
