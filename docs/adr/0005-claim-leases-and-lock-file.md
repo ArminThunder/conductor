@@ -45,13 +45,18 @@ BRANCH` row per phase `P0`–`P9` with statuses `FREE`, `IN_PROGRESS`, `BLOCKED`
   its row. A claim whose `UPDATED_AT_UTC` is older than `CONDUCTOR_STALE_HOURS` (default 6) is
   stale and any agent may `release <PHASE> --stale`; the script refuses fresh or non-`IN_PROGRESS`
   rows and records the takeover in the commit and issue comment.
-- GitHub issues are the human-facing source of truth and are kept in sync: `lock.sh` performs
-  best-effort assignment/label/comment updates with `gh`; `lock.sh verify` (also a CI job) fails
-  on any mismatch in title, labels, state, dependencies, checklist completeness or extra `phase`
-  issues. `scripts/create-issues.sh` is idempotent and writes `.phase-issues` for issue numbers.
-- Completion happens only after the PR is merged: `scripts/lock.sh done <PHASE>` moves the row to
-  `DONE`, the issue is ticked and closed with a summary and merged PR/commit link, and the label
-  becomes `status:done`.
+- GitHub issues are the human-facing source of truth and are kept in sync: before pushing any
+  status-changing lock commit, `lock.sh` strictly updates the issue's status label (and for `done`
+  verifies the issue is closed with all checklists ticked); assignment and comments remain
+  best-effort after the push. `CONDUCTOR_NO_GH=1` skips GitHub sync for offline script tests only.
+  `lock.sh verify` (also a CI job) fails on any mismatch in title, labels, state, dependencies,
+  checklist completeness or extra `phase` issues. `scripts/create-issues.sh` is idempotent and writes
+  `.phase-issues` for issue numbers.
+- Completion happens only after the PR is merged with a merge commit: tick all checkboxes on the
+  phase issue and close it with a summary and merged PR/commit link, then
+  `scripts/lock.sh done <PHASE>` validates that closed and fully ticked state, moves the row to
+  `DONE` with `status:done` synced before the push, and `scripts/lock.sh verify` confirms lock and
+  issues agree.
 - **Conductor Local** treats the Cloud API as authoritative for claims/leases, keeps its clone's
   `lock.txt` row aligned through `scripts/lock.sh` executed inside the sandbox, and submits
   evidence to Cloud rather than claiming locally.
@@ -89,9 +94,10 @@ BRANCH` row per phase `P0`–`P9` with statuses `FREE`, `IN_PROGRESS`, `BLOCKED`
 
 - `scripts/lock.sh verify` in CI and locally; issue/lock contract documented in
   [`docs/lock-protocol.md`](../lock-protocol.md).
-- Script test harness: throw-away bare remote + fake `gh` covering claim gating, ownership,
-  concurrent claims (one winner, no force-push), block/release/stale takeover, verify failures
-  and `create-issues.sh` idempotency.
+- Script test harness: committed `scripts/test/run.sh` (run in CI and by `pnpm test:scripts`) with
+  a throw-away bare remote + fake `gh` covering claim gating, ownership, concurrent claims (one
+  winner, no force-push), block/release/stale takeover, pre-push label sync, completion gating,
+  verify failures and `create-issues.sh` idempotency.
 - API integration tests: concurrent claim attempts yield one `201` and `N-1` `409` results on both
   Durable Object and database lease adapters; sweep idempotency.
 

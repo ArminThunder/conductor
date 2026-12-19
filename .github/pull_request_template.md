@@ -5,7 +5,7 @@
 ## Phase and issue
 
 - Phase: P?
-- Closes #<issue>
+- Refs #<issue>
 
 ## Checklist
 
